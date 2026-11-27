@@ -2,10 +2,9 @@
  * @file AP33772S.h
  * AP33772S USB PD 3.1 Sink Controller Driver (header-only)
  *
- * Register map, field layouts and scale factors follow the CentyLab AP33772S Arduino library
- * (https://github.com/CentyLab/AP33772S-CentyLab), which was used as the reference for this
- * driver. The implementation itself is written from scratch to match the style of the sibling
- * `AP33772` driver in this repository:
+ * Reference: Diodes AP33772S datasheet (DS46176 Rev. 10-2), cross-checked against the CentyLab
+ * AP33772S Arduino library (https://github.com/CentyLab/AP33772S-CentyLab). The implementation
+ * is written from scratch to match the style of the sibling `AP33772` driver in this repository:
  *
  *  - talks to the bus exclusively through the `I2CDevice` abstraction (unit-testable on host),
  *  - reports I2C failures through return values instead of printing to Serial,
@@ -20,9 +19,11 @@
  *  - Requests are written as a 16-bit PD_REQMSG (PDO index, voltage select, current select)
  *    instead of a raw 32-bit RDO.
  *  - PPS voltage resolution is 100 mV (AP33772: 20 mV) and the current is selected in coarse
- *    250 mA steps between 1.00 A and 4.75 A+ (AP33772: 50 mA).
+ *    250 mA steps between 1.00 A and 5.00 A (AP33772: 50 mA).
+ *  - The AP33772S has an under-voltage protection (UVP) and EPR mode, both enabled at power-on.
+ *    See `disable_epr_mode()` and `set_protections()`.
  *
- * EPR (28 V+ fixed / AVS) entries are intentionally ignored: PocketPD hardware is designed for the
+ * EPR (28 V fixed / AVS) entries are intentionally ignored: PocketPD hardware is designed for the
  * USB-PD SPR range (≤ 21 V). Only the first seven (SPR) slots are exposed.
  */
 #pragma once
@@ -88,22 +89,43 @@ namespace ap33772s {
     constexpr int PPS_REQ_VOLTAGE_LSB = 100; // mV per LSB  VOLTAGE_SEL (PPS request)
 
     /**
-     * 4-bit current code used by both CURRENT_MAX (source PDO) and CURRENT_SEL (request):
+     * 4-bit current code used by both CURRENT_MAX (source PDO) and CURRENT_SEL (request).
+     * Datasheet Table 2: "[0000] to [1111] = 1.00 A to 5.00 A".
      *
-     *   code 0      →  below 1.25 A (treated as 1.00 A)
-     *   code n ≥ 1  →  1.25 A + (n - 1) x 0.25 A   (code 15 → 4.75 A and above)
+     *   code 0..14  →  1.00 A + code x 0.25 A   (CURRENT_MAX 0 means "below 1.25 A")
+     *   code 15     →  5.00 A                   (CURRENT_MAX 15 means "5.00 A and above")
      *
-     * Decoding returns the lower bound of each range so that the firmware never requests more
-     * current than the source advertises.
+     * Each CURRENT_MAX code covers a range; decoding returns its lower bound so the firmware never
+     * requests more current than the source advertises.
      */
-    constexpr int CURRENT_CODE_BASE_MA = 1250;
+    constexpr int CURRENT_CODE_BASE_MA = 1000;
     constexpr int CURRENT_CODE_STEP_MA = 250;
-    constexpr int CURRENT_CODE_ZERO_MA = 1000;
+    constexpr int CURRENT_CODE_TOP_MA = 5000;
     constexpr uint8_t CURRENT_CODE_MAX = 15;
 
-    /** PPS VOLTAGE_MIN codes (2-bit field in SPR PPS slots) */
+    /**
+     * PPS VOLTAGE_MIN codes (2-bit field in SPR PPS slots). The datasheet does not decode this
+     * field; values follow the CentyLab library. Code 2 means "3.3 V < min ≤ 5 V", so 5 V is the
+     * safe lower bound; code 3 ("other") is treated the same way.
+     */
     constexpr int PPS_MIN_VOLTAGE_3V3_MV = 3300; // code 1: 3.3 V
     constexpr int PPS_MIN_VOLTAGE_5V_MV = 5000;  // code 2: 3.3 V < min ≤ 5 V; code 3: other
+
+    /** CONFIG register (0x04) bits — protection enables. Power-on value 0xF8 (all enabled). */
+    namespace config {
+        constexpr uint8_t UVP_EN = 1u << 3;
+        constexpr uint8_t OVP_EN = 1u << 4;
+        constexpr uint8_t OCP_EN = 1u << 5;
+        constexpr uint8_t OTP_EN = 1u << 6;
+        constexpr uint8_t DR_EN = 1u << 7;
+    } // namespace config
+
+    /** PDCONFIG register (0x05) bits. Power-on value 0x03 (EPR + PPS/AVS enabled). */
+    namespace pdconfig {
+        constexpr uint8_t EPR_MODE_EN = 1u << 0;
+        constexpr uint8_t PPS_AVS_EN = 1u << 1;
+        constexpr uint8_t DRSWP_EN = 1u << 2;
+    } // namespace pdconfig
 
     // ── begin() poll budget for PD negotiation completion
     constexpr uint32_t BEGIN_POLL_TIMEOUT_MS = 5000;
@@ -111,17 +133,17 @@ namespace ap33772s {
 
     /** @brief Convert a 4-bit current code to milliamps (lower bound of the coded range). */
     constexpr int current_code_to_ma(uint8_t code) {
-        return code == 0 ? CURRENT_CODE_ZERO_MA
-                         : CURRENT_CODE_BASE_MA + (code - 1) * CURRENT_CODE_STEP_MA;
+        return code >= CURRENT_CODE_MAX ? CURRENT_CODE_TOP_MA
+                                        : CURRENT_CODE_BASE_MA + code * CURRENT_CODE_STEP_MA;
     }
 
     /** @brief Convert milliamps to the largest 4-bit current code not exceeding it. */
     constexpr uint8_t current_ma_to_code(int current_ma) {
-        if (current_ma < CURRENT_CODE_BASE_MA) {
-            return 0;
+        if (current_ma >= CURRENT_CODE_TOP_MA) {
+            return CURRENT_CODE_MAX;
         }
-        const int code = (current_ma - CURRENT_CODE_BASE_MA) / CURRENT_CODE_STEP_MA + 1;
-        return static_cast<uint8_t>(clamp<int>(code, 0, CURRENT_CODE_MAX));
+        const int code = (current_ma - CURRENT_CODE_BASE_MA) / CURRENT_CODE_STEP_MA;
+        return static_cast<uint8_t>(clamp<int>(code, 0, CURRENT_CODE_MAX - 1));
     }
 
     /**
@@ -189,7 +211,7 @@ namespace ap33772s {
      * PD_REQMSG (0x31) — 16-bit power request, little-endian on the wire.
      *
      * ```
-     *   B[7:0]    VOLTAGE_SEL   PPS: 100 mV units (AVS: 200 mV units; fixed: nominal voltage)
+     *   B[7:0]    VOLTAGE_SEL   PPS: 100 mV units (AVS: 200 mV units; ignored for fixed PDOs)
      *   B[11:8]   CURRENT_SEL   4-bit current code
      *   B[15:12]  PDO_INDEX     1-based source PDO index
      * ```
@@ -543,6 +565,39 @@ namespace ap33772s {
             m_delay(5);
             success &= write_u16(reg::TR100, tr100);
             return success;
+        }
+
+        // ── Configuration
+
+        /**
+         * Read-modify-write the CONFIG register: set the bits in `enable`, clear the bits in
+         * `disable` (see `config::*`). Example: `set_protections(0, config::UVP_EN)`.
+         * @return false on I2C error
+         */
+        [[nodiscard]]
+        bool set_protections(uint8_t enable, uint8_t disable) const {
+            uint8_t value = 0;
+            if (!m_i2c.read(reg::CONFIG, &value, 1)) {
+                return false;
+            }
+            value = static_cast<uint8_t>((value | enable) & ~disable);
+            return m_i2c.write(reg::CONFIG, &value, 1);
+        }
+
+        /**
+         * Clear PDCONFIG.EPR_MODE_EN so the AP33772S stays in SPR mode (≤ 21 V), keeping PPS
+         * enabled. Per the datasheet, the chip tries to enter EPR mode after the first
+         * negotiation, so call this as early as possible after power-up.
+         * @return false on I2C error
+         */
+        [[nodiscard]]
+        bool disable_epr_mode() const {
+            uint8_t value = 0;
+            if (!m_i2c.read(reg::PDCONFIG, &value, 1)) {
+                return false;
+            }
+            value = static_cast<uint8_t>((value & ~pdconfig::EPR_MODE_EN) | pdconfig::PPS_AVS_EN);
+            return m_i2c.write(reg::PDCONFIG, &value, 1);
         }
 
         // ── Utility

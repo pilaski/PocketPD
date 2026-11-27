@@ -164,16 +164,22 @@ HW1.0 and HW1.1 also lack the V_SENSE voltage divider, so on those boards the fi
 
 Boards assembled with the AP33772S instead of the AP33772 need a firmware built for that IC. The PD sink controller is a build-time option:
 
-- HW1.3 with AP33772S: `make build-hw1_3-ap33772s` (PlatformIO env `HW1_3_V2_AP33772S`).
-- Other hardware revisions: add `-DPD_SINK_AP33772S` to that env's `build_flags` in `platformio.ini`.
+| Board | Make target | PlatformIO env |
+| :---- | :---------- | :------------- |
+| HW1.0 + AP33772S | `make build-hw1_0-ap33772s` | `HW1_0_V2_AP33772S` |
+| HW1.1 + AP33772S | `make build-hw1_1-ap33772s` | `HW1_1_V2_AP33772S` |
+| HW1.3 + AP33772S | `make build-hw1_3-ap33772s` | `HW1_3_V2_AP33772S` |
+
+For other revisions, add `-DPD_SINK_AP33772S` to that env's `build_flags` in `platformio.ini`.
 
 Differences on AP33772S builds:
 
 - PPS voltage steps are 100 mV (AP33772: 20 mV), and the current limit is set in 250 mA steps (AP33772: 50 mA). The encoder increment tables follow the IC's resolution.
-- Advertised PDO currents are rounded down to the AP33772S's 250 mA buckets, so a 5 A PPS profile shows as 4.75 A.
-- Only USB PD SPR profiles (up to 21 V) are used. EPR profiles (28 V and up) are ignored on purpose, because PocketPD hardware is not designed for them.
+- Advertised PDO currents are rounded down to the AP33772S's 250 mA buckets (1.00 A to 5.00 A).
+- At startup the firmware turns off the AP33772S's under-voltage protection (UVP), which is on by default. The AP33772 has no UVP, and with it on, the output would switch off whenever a PPS charger lowers the voltage to hold the current limit. Over-voltage, over-current and over-temperature protection stay on.
+- Only USB PD SPR profiles (up to 21 V) are used. The firmware turns off the AP33772S's EPR mode (on by default) and ignores EPR profiles (28 V), because PocketPD hardware is not designed for them.
 
-The AP33772S driver (`lib/AP33772S`) follows the register map of [CentyLab's AP33772S library](https://github.com/CentyLab/AP33772S-CentyLab).
+The AP33772S driver (`lib/AP33772S`) is based on the Diodes AP33772S datasheet (DS46176) and cross-checked against [CentyLab's AP33772S library](https://github.com/CentyLab/AP33772S-CentyLab).
 
 ## Build from source
 

@@ -6,7 +6,7 @@ All notable changes to PocketPD v2 firmware.
 
 ### Added
 
-- **AP33772S support.** Boards built with the AP33772S (USB PD 3.1) PD sink controller in place of the AP33772 are supported through the `PD_SINK_AP33772S` build flag (`HW1_3_V2_AP33772S` env, `make build-hw1_3-ap33772s`). On these builds PPS uses 100 mV / 250 mA steps, and EPR profiles are ignored.
+- **AP33772S support.** Boards built with the AP33772S (USB PD 3.1) PD sink controller in place of the AP33772 are supported through the `PD_SINK_AP33772S` build flag (`HW1_x_V2_AP33772S` envs for HW1.0, 1.1 and 1.3; `make build-hw1_x-ap33772s`). On these builds PPS uses 100 mV / 250 mA steps, EPR mode and under-voltage protection are turned off at startup, and EPR profiles are ignored.
 
 ### Under the hood
 

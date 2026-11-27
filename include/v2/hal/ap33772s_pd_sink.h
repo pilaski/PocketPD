@@ -19,11 +19,34 @@ namespace pocketpd {
     private:
         ap33772s::AP33772S m_driver;
 
+        /**
+         * Align the AP33772S power-on defaults with PocketPD's AP33772 behaviour:
+         *  - EPR mode off: PocketPD hardware is designed for SPR (≤ 21 V) only.
+         *  - UVP off: the AP33772 has no under-voltage protection. With UVP on, the AP33772S
+         *    switches the output off when VBUS drops below 80 % of the requested voltage, which
+         *    is exactly what happens when a PPS source enters current limit under load.
+         * OVP, OCP, OTP and thermal de-rating stay at their power-on defaults.
+         */
+        bool configure() const {
+            const bool epr_ok = m_driver.disable_epr_mode();
+            const bool uvp_ok = m_driver.set_protections(0, ap33772s::config::UVP_EN);
+            return epr_ok && uvp_ok;
+        }
+
     public:
         Ap33772sPdSink(const I2CDevice& i2c, ap33772s::delay_fn_t delay) : m_driver(i2c, delay) {}
 
+        /**
+         * Configure the IC, then wait for the source PDOs. Configuration is written before
+         * polling because the datasheet expects it within 100 ms of STARTED; it is retried once
+         * negotiation is done in case the IC was not responding yet.
+         */
         bool begin() override {
-            return m_driver.begin();
+            const bool configured = configure();
+            if (!m_driver.begin()) {
+                return false;
+            }
+            return configured || configure();
         }
         int pdo_count() const override {
             return m_driver.pdo_count();
