@@ -1,4 +1,4 @@
-.PHONY: test test-root test-tempo build-v2 build-hw1_0 build-hw1_1 build-hw1_3 build-all clean dist-clean
+.PHONY: test test-root test-tempo build-v2 build-hw1_0 build-hw1_1 build-hw1_3 build-hw1_3-ap33772s build-all clean dist-clean
 
 .DEFAULT_GOAL := test
 
@@ -41,7 +41,11 @@ build-hw1_3:
 	pio run -e HW1_3_V2
 	$(call copy_uf2,HW1_3_V2,$(FIRMWARE_VERSION))
 
-build-all: build-hw1_0 build-hw1_1 build-hw1_3
+build-hw1_3-ap33772s:
+	pio run -e HW1_3_V2_AP33772S
+	$(call copy_uf2,HW1_3_V2_AP33772S,$(FIRMWARE_VERSION))
+
+build-all: build-hw1_0 build-hw1_1 build-hw1_3 build-hw1_3-ap33772s
 
 clean:
 	pio run -t clean

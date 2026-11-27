@@ -33,17 +33,29 @@ namespace pocketpd {
     };
 
     /**
-     * @brief Encoder increment tables (mV / mA).
+     * @brief Encoder increment tables (mV / mA) and PPS request resolution.
      *
-     * Short-press encoder cycles the active index.
+     * Short-press encoder cycles the active increment index. The finest increment always matches
+     * the PPS step the PD sink IC can actually request, so every encoder detent changes the
+     * output. The IC is selected at build time (see `v2/hal/pd_sink_config.h`).
      */
+#if defined(PD_SINK_AP33772S)
+    // AP33772S PD_REQMSG: 100 mV voltage resolution, 250 mA current codes. Index N underlines
+    // the Nth digit in NormalView, so the tables stop at the finest step the IC supports.
+    constexpr std::array<uint16_t, 2> VOLTAGE_INCREMENTS_MV = {1000, 100};
+    constexpr std::array<uint16_t, 2> CURRENT_INCREMENTS_MA = {1000, 250};
+
+    constexpr int32_t PPS_VOLTAGE_STEP_MV = 100;
+    constexpr int32_t PPS_CURRENT_STEP_MA = 250;
+#else
+    // AP33772 RDO: PPS stepping per USB-PD 3.0 spec (20 mV / 50 mA).
     constexpr std::array<uint16_t, 3> VOLTAGE_INCREMENTS_MV = {1000, 100, 20};
     constexpr std::array<uint16_t, 3> CURRENT_INCREMENTS_MA = {1000, 100, 50};
 
-    // PPS RDO stepping per USB-PD 3.0 spec.
     constexpr int32_t PPS_VOLTAGE_STEP_MV = 20;
     constexpr int32_t PPS_CURRENT_STEP_MA = 50;
-    
+#endif
+
     constexpr uint8_t pin_encoder_SW = 18;
     constexpr uint8_t pin_encoder_A = 19;  // CLK
     constexpr uint8_t pin_encoder_B = 20;  // DATA

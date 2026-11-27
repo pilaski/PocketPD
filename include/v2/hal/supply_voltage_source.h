@@ -2,8 +2,8 @@
  * @file supply_voltage_source.h
  * @brief Abstract source for the supply-side voltage.
  *
- * HW1.3+ reads through the V_SENSE ADC divider. Earlier boards query the
- * AP33772 VOLTAGE register through `PdSinkController`.
+ * HW1.3+ reads through the V_SENSE ADC divider. Earlier boards query the PD sink
+ * (AP33772 / AP33772S) VOLTAGE register through `PdSinkController`.
  */
 #pragma once
 

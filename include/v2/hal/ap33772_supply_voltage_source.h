@@ -1,6 +1,6 @@
 /**
  * @file ap33772_supply_voltage_source.h
- * @brief `SupplyVoltageSource` backed by the AP33772 VOLTAGE register, for
+ * @brief `SupplyVoltageSource` backed by the PD sink (AP33772 / AP33772S) VOLTAGE register, for
  * boards without the V_SENSE ADC divider (HW < 1.3).
  */
 #pragma once

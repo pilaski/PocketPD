@@ -2,6 +2,18 @@
 
 All notable changes to PocketPD v2 firmware.
 
+## Unreleased
+
+### Added
+
+- **AP33772S support.** Boards built with the AP33772S (USB PD 3.1) PD sink controller in place of the AP33772 are supported through the `PD_SINK_AP33772S` build flag (`HW1_3_V2_AP33772S` env, `make build-hw1_3-ap33772s`). On these builds PPS uses 100 mV / 250 mA steps, and EPR profiles are ignored.
+
+### Under the hood
+
+- New header-only `ap33772s::AP33772S` driver on the shared `I2CDevice` abstraction, with a host unit-test suite (`test_AP33772S`).
+- `v2/hal/pd_sink_config.h` picks the `PdSinkController` implementation and I2C address at build time.
+- PPS compensation dead band scales with the IC's voltage step, so the loop does not oscillate at 100 mV resolution.
+
 ## 2.1.0
 
 ### Added

@@ -1,4 +1,3 @@
-#include <AP33772.h>
 #include <Arduino.h>
 #include <ArduinoTwoWireDevice.h>
 #include <INA226.h>
@@ -7,7 +6,6 @@
 
 #include "v2/app.h"
 #include "v2/hal/adc_supply_voltage_source.h"
-#include "v2/hal/ap33772_pd_sink.h"
 #include "v2/hal/ap33772_supply_voltage_source.h"
 #include "v2/hal/arduino_clock.h"
 #include "v2/hal/arduino_eeprom.h"
@@ -16,6 +14,7 @@
 #include "v2/hal/arduino_stream_writer.h"
 #include "v2/hal/ez_button_input.h"
 #include "v2/hal/ina226_power_monitor.h"
+#include "v2/hal/pd_sink_config.h"
 #include "v2/hal/rotary_encoder_input.h"
 #include "v2/hal/u8g2_display.h"
 #include "v2/preferences_store.h"
@@ -38,8 +37,9 @@ namespace pocketpd {
 
     App app(arduino_clock, arduino_stream_writer, &u8g2_display);
 
-    ArduinoTwoWireDevice i2c_device_ap33772{Wire, ap33772::ADDRESS};
-    Ap33772PdSink pd_sink{i2c_device_ap33772, ::delay};
+    // PD sink IC (AP33772 or AP33772S) is selected at build time; see v2/hal/pd_sink_config.h.
+    ArduinoTwoWireDevice i2c_device_pd_sink{Wire, PD_SINK_I2C_ADDR};
+    PdSink pd_sink{i2c_device_pd_sink, ::delay};
 
     INA226 ina226_driver{INA226_I2C_ADDR};
     Ina226PowerMonitor power_monitor{ina226_driver};
@@ -86,6 +86,7 @@ void setup() {
     using namespace pocketpd;
 
     Serial.begin(115200);
+    Serial.printf("[main] PD sink controller: %s\n", PD_SINK_NAME);
 
     Wire.setSDA(pin_SDA);
     Wire.setSCL(pin_SCL);

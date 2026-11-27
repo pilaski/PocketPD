@@ -287,13 +287,12 @@ TEST(NormalStage, EncoderDeltaInCurrentModeAdjustsTargetMa) {
 
 TEST(NormalStage, EncoderShortPressCyclesIncrementIndex) {
     PpsHarness h;
+    // Table size depends on the PD sink IC (see pocketpd.h); cycle through every entry and wrap.
     EXPECT_EQ(h.normal.voltage_increment_index(), 0);
-    h.normal.on_event(h.conductor, ButtonEvent{ButtonId::ENCODER, Gesture::SHORT}, 0);
-    EXPECT_EQ(h.normal.voltage_increment_index(), 1);
-    h.normal.on_event(h.conductor, ButtonEvent{ButtonId::ENCODER, Gesture::SHORT}, 0);
-    EXPECT_EQ(h.normal.voltage_increment_index(), 2);
-    h.normal.on_event(h.conductor, ButtonEvent{ButtonId::ENCODER, Gesture::SHORT}, 0);
-    EXPECT_EQ(h.normal.voltage_increment_index(), 0);
+    for (size_t i = 1; i <= VOLTAGE_INCREMENTS_MV.size(); ++i) {
+        h.normal.on_event(h.conductor, ButtonEvent{ButtonId::ENCODER, Gesture::SHORT}, 0);
+        EXPECT_EQ(h.normal.voltage_increment_index(), i % VOLTAGE_INCREMENTS_MV.size());
+    }
 
     h.normal.on_event(h.conductor, ButtonEvent{ButtonId::L, Gesture::SHORT}, 0);
     ASSERT_EQ(h.normal.adjust_mode(), AdjustMode::CURRENT);

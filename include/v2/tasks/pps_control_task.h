@@ -23,7 +23,9 @@ namespace pocketpd {
                            public App::UsePublisher<PpsControlTask> {
     private:
         static constexpr int STEP_MV = PPS_VOLTAGE_STEP_MV;
-        static constexpr int DEAD_BAND_MV = 20;
+        // Dead band must be at least half a step, otherwise a coarse PPS resolution (100 mV on
+        // the AP33772S) makes the compensation loop overshoot and oscillate around the target.
+        static constexpr int DEAD_BAND_MV = std::max(20, STEP_MV / 2);
         static constexpr int MAX_COMP_MV = 500;
 
         const PreferencesStore& m_prefs;

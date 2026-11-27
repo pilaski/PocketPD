@@ -3,7 +3,8 @@
  * @brief Abstract USB-PD sink HAL.
  *
  * Stages, tasks, and tests depend only on this interface. The Arduino-backed
- * implementation lives in `ap33772_pd_sink.h`; mocks live in
+ * implementations live in `ap33772_pd_sink.h` / `ap33772s_pd_sink.h` (selected in
+ * `pd_sink_config.h`); mocks live in
  * `test/mocks/MockPdSink.h`.
  */
 #pragma once
